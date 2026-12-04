@@ -4,24 +4,11 @@ const numberKey = value => String(value ?? '').trim().toUpperCase();
 export const ATW_COLUMNS = ['ATW No.', 'Source mill', 'Total ATW Quantity', 'Withdrawal Quantity', 'DR #', 'Shipping date', 'Sailing date', 'Balance', 'Status'];
 
 function createSummary() {
-  return {linked:0, dr:null, shipd:'', sailingDates:new Set()};
+  return {linked:0, sailingDates:new Set()};
 }
 
 function addIssueToSummary(entry, issue) {
   entry.linked += +issue.qty || 0;
-  const dr = String(issue?.dr ?? '').trim();
-  if (dr) {
-    const date = String(issue?.date ?? '');
-    const seq = +issue?.seq || 0;
-    const prev = entry.dr;
-    if (!prev || date > prev.date || (date === prev.date && seq >= prev.seq)) {
-      entry.dr = {date, seq, value:dr};
-    }
-  }
-  const shipd = String(issue?.shipd ?? '').trim();
-  if (shipd && (!entry.shipd || shipd > entry.shipd)) {
-    entry.shipd = shipd;
-  }
   const sail = String(issue?.sail ?? '').trim();
   if (sail) entry.sailingDates.add(sail);
 }
@@ -31,8 +18,6 @@ function finalizeSummary(raw) {
   const sailingDate = sailingDates[sailingDates.length - 1] ?? '';
   return {
     linked: Number(raw.linked.toFixed(6)),
-    dr: raw.dr ? raw.dr.value : '',
-    shipd: raw.shipd,
     sailingDates,
     sailingDate,
     sail: sailingDate
@@ -84,10 +69,8 @@ export function atwRows(state) {
     const withdrawn = Number((manual + linked).toFixed(6));
     const quantity = +record.qty || 0;
     const balance = Number((quantity - withdrawn).toFixed(6));
-    const fallbackDr = String(record.dr ?? '').trim();
-    const fallbackShip = String(record.ship ?? '').trim();
-    const dr = summary.dr || fallbackDr;
-    const ship = summary.shipd || fallbackShip;
+    const dr = String(record.dr ?? '').trim();
+    const ship = String(record.ship ?? '').trim();
     const sailingDates = summary.sailingDates;
     const sailingDate = summary.sailingDate;
     const shipped = !!ship;
@@ -95,10 +78,6 @@ export function atwRows(state) {
       ...record,
       dr,
       ship,
-      fallbackDr,
-      fallbackShip,
-      drFromW: !!summary.dr,
-      shipFromW: !!summary.shipd,
       shipped,
       quantity,
       manual,

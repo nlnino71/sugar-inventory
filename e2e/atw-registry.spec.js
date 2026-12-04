@@ -3,10 +3,10 @@ import {readFile} from 'node:fs/promises';
 import XLSX from 'xlsx-js-style';
 import {navigate,selectCompany} from './navigation.js';
 
-test('ATW registry captures DR #, shipping date, sailing date, and withdrawal totals by company and exports both ATW worksheets',async({page})=>{
+test('ATW registry captures sailing date and withdrawal totals by company and exports both ATW worksheets',async({page})=>{
  const user={id:'11111111-1111-1111-1111-111111111111',aud:'authenticated',role:'authenticated',email:'staff@example.com',app_metadata:{},user_metadata:{}};
  let conflict=true;
- let state={unit:'bags',receipts:[],issues:[{id:'i1',sro:'SRO-1',date:'2026-10-14',seq:1,atw:' atw-1 ',qty:25,dr:'DR-101',shipd:'2026-10-14',sail:'2026-10-15'}],clients:[],seq:1};
+ let state={unit:'bags',receipts:[],issues:[{id:'i1',sro:'SRO-1',date:'2026-10-14',seq:1,atw:' atw-1 ',qty:25,sail:'2026-10-15'}],clients:[],seq:1};
  await page.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort());
  await page.route('https://nvkawrmoacikzdfowvem.supabase.co/**',r=>{
   const url=r.request().url();
@@ -24,6 +24,13 @@ test('ATW registry captures DR #, shipping date, sailing date, and withdrawal to
  await page.getByLabel('Password',{exact:true}).fill('password-example');
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page.locator('#nav')).toBeVisible();
+
+ await navigate(page,'Withdrawal');
+ await page.getByRole('button',{name:'New withdrawal',exact:true}).click();
+ await expect(page.locator('#fIss input[name="dr"]')).toHaveCount(0);
+ await expect(page.locator('#fIss input[name="shipd"]')).toHaveCount(0);
+ await page.locator('#sheet').getByRole('button',{name:'Close'}).click();
+
  await navigate(page,'ATW Registry');
  await expect(page).toHaveURL(/\/atw-registry$/);
 
@@ -32,11 +39,11 @@ test('ATW registry captures DR #, shipping date, sailing date, and withdrawal to
  await form.getByLabel('ATW No.').fill('ATW-1');
  await expect(form.getByLabel('From Withdrawal tab (auto)')).toHaveValue('25.00');
  await expect(form.getByLabel('Sailing date (auto, from Withdrawal tab)')).toHaveValue('15 Oct 2026');
- await expect(form.getByRole('status')).toContainText('DR # DR-101');
- await expect(form.getByRole('status')).toContainText('Shipping date 14 Oct 2026');
 
  await form.getByLabel('Source mill').fill('Mill A');
  await form.getByLabel('Total ATW Quantity').fill('100');
+ await form.getByLabel('DR #').fill('DR-101');
+ await form.getByLabel('Shipping date').fill('2026-10-14');
  await form.getByLabel('Withdrawal qty (manual)').fill('80');
  await expect(form.getByLabel('Total withdrawal (auto)')).toHaveValue('105.00');
  await expect(form.getByLabel('Balance (auto)')).toHaveValue('-5.00');
