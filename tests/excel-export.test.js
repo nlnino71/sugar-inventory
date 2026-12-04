@@ -7,7 +7,7 @@ import {ATW_COLUMNS, atwRows, atwMillTotals, atwValues} from '../atw-registry.js
 import XLSX from 'xlsx-js-style';
 const src=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 function workbook(company='oil'){
- const S={unit:'metric tonnes (t)',receipts:[{id:'r',sro:'S1',type:'Raw Sugar',qty:1234.123456,date:'2026-10-01',mill:'Mill',crop:'2026-2027'}],issues:[{id:'i',sro:'S1',type:'Raw Sugar',qty:0.123456,date:'2026-10-02',seq:1,client:'Client',atw:'__proto__',batch:'B1',van:'ABC 1234'}],atws:[{id:'a',atw:'ATW-1',mill:'ATW Mill',qty:100,withdrawalQty:30,dr:'DR-1',ship:''}],clients:['Client'],seq:1};
+ const S={unit:'metric tonnes (t)',receipts:[{id:'r',sro:'S1',type:'Raw Sugar',qty:1234.123456,date:'2026-10-01',mill:'Mill',crop:'2026-2027'}],issues:[{id:'i',sro:'S1',type:'Raw Sugar',qty:0.123456,date:'2026-10-02',seq:1,client:'Client',atw:'__proto__',batch:'B1',van:'ABC 1234'},{id:'i2',sro:'S1',type:'Raw Sugar',qty:30,date:'2026-10-03',seq:2,client:'Client',atw:'ATW-2',waybill:'WB-200',sail:'2026-10-15',batch:'B2'}],atws:[{id:'a',atw:'ATW-1',mill:'ATW Mill',qty:100},{id:'a2',atw:'ATW-2',mill:'ATW Mill',qty:100}],clients:['Client'],seq:2};
  const ctx=vm.createContext({window:{XLSX},readOnly:false,ATW_COLUMNS,atwRows,atwMillTotals,atwValues,S,CO:company,companyName,today:()=> '2026-10-21',fd:x=>x,nf:x=>String(x),threshold:()=>20});
  vm.runInContext(src.slice(src.indexOf('function compute()'),src.indexOf('const knownClients='))+src.slice(src.indexOf('const serial='),src.indexOf('let exportingXlsx='))+';result=xlsxBook();',ctx);
  return ctx.result;
@@ -24,7 +24,15 @@ test('client workbook formatting preserves exact quantities, dates, branding and
  assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='Van # / Truck Plate #'));
  assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='ABC 1234'));
  assert.ok(Object.values(wb.Sheets['ATW Registry']).some(c=>c?.v==='ATW-1'));
+ assert.ok(Object.values(wb.Sheets['ATW Registry']).some(c=>c?.v==='WB-200'));
  assert.ok(Object.values(wb.Sheets['Not Shipped']).some(c=>c?.v==='ATW-1'));
+ assert.ok(!Object.values(wb.Sheets['Not Shipped']).some(c=>c?.v==='ATW-2'));
+ const atwJson=XLSX.utils.sheet_to_json(wb.Sheets['ATW Registry'],{range:4});
+ const shippedAtw=atwJson.find(r=>r['ATW No.']==='ATW-2');
+ assert.equal(shippedAtw['DR #'],'WB-200');
+ assert.equal(shippedAtw['Withdrawal Quantity'],30);
+ assert.equal(shippedAtw.Balance,70);
+ assert.equal(shippedAtw.Status,'Shipped - balance left');
  const reread=XLSX.read(XLSX.write(wb,{type:'buffer',bookType:'xlsx'}),{type:'buffer',cellNF:true});
  assert.ok(Object.values(reread.Sheets['SRO Registry']).some(c=>c?.v===1234.123456));
 });

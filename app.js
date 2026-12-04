@@ -1,5 +1,5 @@
 import {mountCharts} from './admin-charts.js';
-import {ATW_COLUMNS, atwRows, atwMillTotals, sailingDatesForAtw} from './atw-registry.js';
+import {ATW_COLUMNS, atwRows, atwMillTotals, withdrawalSummaryForAtw} from './atw-registry.js';
 import {mountInventory} from './inventory-charts.js';
 import {createScopedBackup,prepareScopedRestore} from './backup-scope.js';
 import {COMPANIES,companyName,companyInventory,saveCompany,registryRows} from './companies.js';
@@ -783,7 +783,7 @@ function dashSheet(c){
   if(!ts.length) r++;
   /* ATW registry at a glance */
   {
-    const ar=atwRows(S), nShip=ar.filter(a=>a.shipped).length, nNot=ar.length-nShip;
+    const ar=exportAtwRows(), nShip=ar.filter(a=>a.shipped).length, nNot=ar.length-nShip;
     const tq=ar.reduce((t,a)=>t+(+a.qty||0),0), tw=ar.reduce((t,a)=>t+a.out,0);
     sec(r,'ATW REGISTRY AT A GLANCE'); r++;
     const tiles=[['ATWs',String(ar.length),'F3F7F4','000000'],['SHIPPED',String(nShip),'C6EFCE','006100'],['NOT SHIPPED',String(nNot),nNot?'FFC7CE':'C6EFCE',nNot?'9C0006':'006100'],
@@ -1348,43 +1348,60 @@ function vAtw(){
    (atwFilter==='all'?'':filter('all','Show all',rows.length))+'</div>'+
    '<div class="search"><input id="atwQuery" type="search" aria-label="Search ATW registry" placeholder="Search ATW no., mill, DR #" value="'+esc(atwQuery)+'"></div>'+
    '<div id="atwList" class="atw-list" role="region" aria-label="ATW records">'+atwCards(rows)+'</div>':
-   '<div class="empty"><b>No ATWs recorded yet.</b>Add an ATW to track its source mill, quantity, DR number, and shipping date.</div>')+'</section>';
+   '<div class="empty"><b>No ATWs recorded yet.</b>Add an ATW to track its source mill and quantity. Shipping date, DR #, and withdrawal quantity are captured from the Withdrawal tab.</div>')+'</section>';
 }
 
 function formatSailingDates(dates){
  return (dates||[]).map(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)?fd(date):date).join(', ');
 }
 
+function atwShippingLabel(row){
+ const dates=row?.sailingDates?.length?row.sailingDates:(row?.ship?[row.ship]:[]);
+ return formatSailingDates(dates);
+}
+
 function atwCards(rows){
  const needle=atwQuery.trim().toLowerCase();
  const matches=rows.filter(row=>(atwFilter==='all'||!!row.ship===(atwFilter==='shipped'))&&
-   [row.atw,row.mill,row.dr,...row.sailingDates,formatSailingDates(row.sailingDates)].join(' ').toLowerCase().includes(needle));
+   [row.atw,row.mill,row.dr,row.ship,...row.sailingDates,atwShippingLabel(row)].join(' ').toLowerCase().includes(needle));
  if(!matches.length)return '<div class="empty">No ATW matches.</div>';
- return matches.map(row=>'<button type="button" class="card atw-card'+(row.ship?'':' atw-pending')+'" data-act="editAtw" data-id="'+esc(row.id)+'" aria-label="Edit ATW '+esc(row.atw)+'">'+
-   '<div class="row"><span class="sro-no">'+esc(row.atw)+'</span><span class="chip '+(!row.ship?'over':row.balance>0?'low':'ok')+'">'+esc(row.status)+'</span></div>'+
-   '<div class="sub">'+esc(row.mill||'No source mill')+' · DR # '+esc(row.dr||'—')+' · '+(row.ship?'Shipped '+fd(row.ship):'Not yet shipped')+'</div>'+
-   '<div class="kv"><span>Sailing date <b>'+esc(formatSailingDates(row.sailingDates)||'—')+'</b></span></div>'+
-   '<div class="nums"><div><span>Total ATW qty</span><b>'+nf(row.quantity)+'</b></div>'+
-   '<div><span>Withdrawal qty</span><b>'+nf(row.withdrawn)+'</b></div>'+
-   '<div class="bal"><span>Balance</span><b>'+nf(row.balance)+'</b></div></div></button>').join('');
+ return matches.map(row=>{
+   const shippedLabel=atwShippingLabel(row);
+   return '<button type="button" class="card atw-card'+(row.ship?'':' atw-pending')+'" data-act="editAtw" data-id="'+esc(row.id)+'" aria-label="Edit ATW '+esc(row.atw)+'">'+
+     '<div class="row"><span class="sro-no">'+esc(row.atw)+'</span><span class="chip '+(!row.ship?'over':row.balance>0?'low':'ok')+'">'+esc(row.status)+'</span></div>'+
+     '<div class="sub">'+esc(row.mill||'No source mill')+' · DR # '+esc(row.dr||'—')+' · '+(shippedLabel?'Shipped '+esc(shippedLabel):'Not yet shipped')+'</div>'+
+     '<div class="nums"><div><span>Total ATW qty</span><b>'+nf(row.quantity)+'</b></div>'+
+     '<div><span>Withdrawal qty</span><b>'+nf(row.withdrawn)+'</b></div>'+
+     '<div class="bal"><span>Balance</span><b>'+nf(row.balance)+'</b></div></div></button>';
+ }).join('');
+}
+
+function updateAtwForm(form){
+ if(!form)return;
+ const summary=withdrawalSummaryForAtw(S.issues,form.elements.atw.value);
+ const qty=Number(form.elements.qty.value)||0;
+ const balance=Number((qty-summary.withdrawn).toFixed(6));
+ const shippedLabel=formatSailingDates(summary.sailingDates);
+ form.elements.withdrawalQty.value=String(summary.withdrawn);
+ form.elements.dr.value=summary.dr||'—';
+ form.elements.ship.value=shippedLabel||'Not yet shipped';
+ $('#atwBalance').textContent='Balance: '+nf(balance);
 }
 
 function openAtw(id){
  const row=atwRows(S).find(item=>item.id===id);
  if(id&&!row)return;
- const sailing=formatSailingDates(row?.sailingDates??[]);
+ const shippedLabel=atwShippingLabel(row);
  openSheet(sheetHead(row?'Edit ATW':'New ATW')+
    '<form id="fAtw" data-id="'+esc(id||'')+'">'+
    '<label class="f">ATW No.<input name="atw" required value="'+esc(row?.atw)+'"></label>'+
    '<label class="f">Source mill<input name="mill" value="'+esc(row?.mill)+'"></label>'+
    '<div class="two"><label class="f">Total ATW Quantity<input name="qty" type="number" min="0" step="any" required value="'+esc(row?.qty)+'"></label>'+
-   '<label class="f">Withdrawal Quantity<input name="withdrawalQty" type="number" min="0" step="any" value="'+esc(row?.withdrawn??0)+'" aria-describedby="atwWithdrawalHint"></label></div>'+
-   '<p class="hint" id="atwWithdrawalHint">Enter the quantity to deduct from the total ATW quantity.</p>'+
+   '<label class="f">Withdrawal Quantity<input name="withdrawalQty" type="text" readonly value="'+esc(row?.withdrawn??0)+'" aria-describedby="atwWithdrawalHint"></label></div>'+
+   '<p class="hint" id="atwWithdrawalHint">Captured automatically from the Withdrawal tab per Ref ATW number (Sailing date, Mill waybill number, and total quantity).</p>'+
    '<p class="info" id="atwBalance" role="status">Balance: '+nf(row?.balance??0)+'</p>'+
-   '<label class="f">DR #<input name="dr" value="'+esc(row?.dr)+'"></label>'+
-   '<label class="f">Shipping date<input type="date" name="ship" value="'+esc(row?.ship)+'"></label>'+
-   '<p class="hint">Leave the shipping date blank for an ATW that has yet to ship.</p>'+
-   '<p class="info" id="atwSailingDate">Sailing date (from Withdrawal): '+esc(sailing||'None recorded')+'</p>'+
+   '<div class="two"><label class="f">DR #<input name="dr" type="text" readonly value="'+esc(row?.dr||'—')+'"></label>'+
+   '<label class="f">Shipping date<input name="ship" type="text" readonly value="'+esc(shippedLabel||'Not yet shipped')+'"></label></div>'+
    '<div class="err" role="alert" id="atwError"></div><div class="btns">'+
    (row?'<button type="button" class="btn danger" data-act="deleteAtw" data-id="'+esc(id)+'">Delete ATW</button>':'')+
    '<button class="btn primary" type="submit">Save ATW</button></div></form>');
@@ -1395,7 +1412,8 @@ async function saveAtw(form){
  const field=name=>String(fields.get(name)??'').trim();
  const id=form.dataset.id||uid();
  const atw=field('atw'), qty=Number(field('qty'));
- const withdrawalQty=Number(field('withdrawalQty'));
+ const summary=withdrawalSummaryForAtw(S.issues,atw);
+ const withdrawalQty=summary.withdrawn;
  const rows=atwRows(S);
  const existing=rows.find(row=>row.id===form.dataset.id);
  if(form.dataset.id&&!existing){
@@ -1406,10 +1424,6 @@ async function saveAtw(form){
    $('#atwError').textContent='Enter an ATW number and a valid quantity.';
    return;
  }
- if(!Number.isFinite(withdrawalQty)||withdrawalQty<0){
-   $('#atwError').textContent='Enter a withdrawal quantity of zero or more.';
-   return;
- }
  const sameNumber=row=>String(row.atw).trim().toUpperCase()===atw.toUpperCase();
  const duplicate=(!existing||!sameNumber(existing))&&rows.some(row=>row.id!==id&&sameNumber(row));
  if(duplicate&&!await ask('Duplicate ATW No.',
@@ -1418,7 +1432,7 @@ async function saveAtw(form){
    'This ATW will have a negative balance of '+nf(qty-withdrawalQty)+'. Save anyway?','Save anyway'))return;
  const stored=Array.isArray(S.atws)?S.atws:[];
  S.atws=[...stored.filter(row=>row?.id!==id),
-   {id,atw,mill:field('mill'),qty,withdrawalQty,dr:field('dr'),ship:field('ship')}];
+   {id,atw,mill:field('mill'),qty}];
  const saved=await save();
  if(!saved){
    if(form.isConnected)$('#atwError').textContent='The ATW was not saved. Your entries are still here. Select Save ATW to retry.';
@@ -1514,15 +1528,7 @@ document.addEventListener('input',async e=>{
   else if(e.target.id==='atwQuery'){atwQuery=e.target.value;$('#atwList').innerHTML=atwCards(atwRows(S));}
   else if(e.target.id==='rq'){ rq=e.target.value; updateRList(); }
   
-  else if(e.target.form?.id==='fAtw'&&['qty','withdrawalQty'].includes(e.target.name)){
-    const {qty,withdrawalQty}=e.target.form.elements;
-    const balance=(Number(qty.value)||0)-(Number(withdrawalQty.value)||0);
-    $('#atwBalance').textContent='Balance: '+nf(balance);
-  }
-  else if(e.target.form?.id==='fAtw'&&e.target.name==='atw'){
-    const sailing=formatSailingDates(sailingDatesForAtw(S.issues,e.target.value));
-    $('#atwSailingDate').textContent='Sailing date (from Withdrawal): '+(sailing||'None recorded');
-  }
+  else if(e.target.form?.id==='fAtw'&&['atw','qty'].includes(e.target.name)) updateAtwForm(e.target.form);
   else if(e.target.closest&&e.target.closest('#fIss')) updateIssueInfo();
 });
 document.addEventListener('change',async e=>{ if(!ready||saving) return; if(readOnly&&!e.target.dataset.delivery&&!e.target.dataset.report)return; if(e.target.id==='appearance'){applyTheme(e.target.value);return;}
