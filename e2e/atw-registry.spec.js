@@ -81,6 +81,16 @@ test('ATW registry captures sailing date and withdrawal totals by company and ex
  await expect(page.getByRole('heading',{name:'ATW Registry',exact:true}).first()).toBeVisible();
  await navigate(page,'Dashboard');
  await expect(page.locator('[data-chart="atw-mill"]')).toBeVisible();
+ await expect(page.getByRole('region',{name:'ATWs not shipped'})).toContainText('ATW-2');
+ await page.getByRole('button',{name:/^Not shipped 1/}).click();
+ await expect(page).toHaveURL(/\/atw-registry$/);
+ await expect(registry.getByRole('button',{name:'Edit ATW ATW-2'})).toBeVisible();
+ await navigate(page,'Withdrawal');
+ await expect(page.locator('.atwlink')).toContainText('DR # DR-101');
+ await page.getByRole('button',{name:'New withdrawal',exact:true}).click();
+ await page.locator('#fIss input[name="atw"]').fill('ATW-1');
+ await expect(page.locator('#atwlink')).toContainText('ATW linked: ATW-1');
+ await page.locator('#sheet').getByRole('button',{name:'Close'}).click();
  await navigate(page,'ATW Registry');
  await selectCompany(page,'sugar');
  await expect(page.getByText('No ATWs recorded yet.',{exact:false})).toBeVisible();

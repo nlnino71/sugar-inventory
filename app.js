@@ -445,8 +445,17 @@ function issueGroups(c,items=S.issues){
   [...items].forEach(i=>{ const k=[i.date,i.atw,i.sro,i.client,i.waybill,i.van].join('|'); (g[k]||(g[k]={key:k,date:i.date,atw:i.atw,sro:i.sro,client:i.client,permit:i.permit,waybill:i.waybill,van:i.van,bol:i.bol,vessel:i.vessel,voy:i.voy,sail:i.sail,type:i.type,items:[],seq:0})).items.push(i); g[k].seq=Math.max(g[k].seq,i.seq); });
   return Object.values(g).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.seq-a.seq);
 }
+function atwKey(value){ return String(value||'').trim().toUpperCase(); }
+function atwLinkHtml(atw,atwMap){
+  if(readOnly) return '';
+  const k=atwKey(atw); if(!k) return '';
+  const a=atwMap[k];
+  if(!a) return '<div class="err" style="margin:6px 0 0">'+esc(String(atw).trim())+' is not in the ATW Registry.</div>';
+  return '<div class="atwlink"><b>ATW Registry</b> · '+esc(a.mill||'-')+' · DR # '+esc(a.dr||'-')+' · '+(a.ship?'Shipped '+fd(a.ship):'<span class="atw-unshipped">Not yet shipped</span>')+'<br>ATW qty <b>'+nf(a.quantity)+'</b> · Withdrawal <b>'+nf(a.withdrawn)+'</b> · Balance <b>'+nf(a.balance)+'</b></div>';
+}
 function vIssue(){
-  const c=compute();
+  const c=compute(), atwMap=Object.create(null);
+  if(!readOnly) atwRows(S).forEach(a=>{ atwMap[atwKey(a.atw)]=a; });
   let h='<button class="btn primary block" data-act="newIssue">New withdrawal</button>'+'<div class="sec"><h2>Deliveries by sugar type</h2><span class="hint">'+S.issues.length+' batch lines</span></div>';
   if(!S.issues.length) return h+'<div class="empty"><b>Nothing issued yet</b>Record each delivery with its ATW, waybill and batch codes.</div>';
   const matches=S.issues;
@@ -458,6 +467,7 @@ function vIssue(){
       (missing?'<div class="err" style="margin:0 0 4px">This SRO is not in SRO Quantity.</div>':'')+
       '<div class="kv"><span>Permit <b>'+esc(g.permit||'-')+'</b></span><span>Waybill <b>'+esc(g.waybill||'-')+'</b></span><span>Van/Truck <b>'+esc(g.van||'-')+'</b></span></div>'+
       ((g.bol||g.vessel||g.voy||g.sail)?'<div class="kv"><span>B/L <b>'+esc(g.bol||'-')+'</b></span><span>Vessel <b>'+esc(g.vessel||'-')+(g.voy?' / '+esc(g.voy):'')+'</b></span><span>Sails <b>'+(g.sail?fd(g.sail):'-')+'</b></span></div>':'')+
+      atwLinkHtml(g.atw,atwMap)+
       '<div class="lines">'+g.items.map(i=>'<button class="line" data-act="editIssue" data-id="'+esc(i.id)+'"><span>'+esc(i.batch||'No batch code')+'</span><b>'+nf(i.qty)+'</b></button>').join('')+'</div>'+
       '<div class="tot"><span>Total</span><span class="num" style="font-size:19px">'+nf(tot)+'</span></div></div>';
   });
@@ -638,6 +648,7 @@ function issueSheet(opt){
    '<div class="info" id="info">Select an SRO to see its type and balance.</div>'+
    '<div class="two"><label class="f">Ref ATW number<input name="atw" list="dlAtw" value="'+esc(e?e.atw:'')+'" autocomplete="off"></label>'+
    '<label class="f">Client<input name="client" list="dlClients" value="'+esc(e?e.client:'')+'" autocomplete="off" required></label></div>'+
+   '<div class="info" id="atwlink"></div>'+
    '<div class="two"><label class="f">SRA permit no.<input name="permit" value="'+esc(e?e.permit:'')+'" autocomplete="off"></label>'+
    '<label class="f">Mill waybill number<input name="waybill" value="'+esc(e?e.waybill:'')+'" autocomplete="off"></label></div>'+
    '<label class="f">Van # / Truck plate #<input name="van" value="'+esc(e?e.van:'')+'" autocomplete="off"></label>'+
@@ -649,10 +660,21 @@ function issueSheet(opt){
    '<label class="f" style="margin-bottom:0">Batch codes and quantity</label><div id="batches">'+(e?batchRow(e.batch,e.qty):batchRow()+batchRow())+'</div>'+
    (e?'':'<button type="button" class="btn block" style="margin-top:8px" data-act="addBatch">Add batch code</button>')+
    '<div class="err" id="err" role="alert" tabindex="-1"></div><div class="btns">'+(e?'<button type="button" class="btn danger" data-act="delIssue" data-id="'+esc(e.id)+'">Delete</button>':'')+'<button type="submit" class="btn primary">Save</button></div></form>');
-  updateIssueInfo();
+  updateIssueInfo(); updateAtwLink();
 }
 function issueTotals(f){
   const q=[...f.querySelectorAll('[name=bqty]')].map(x=>parseFloat(x.value)||0); return q.reduce((a,b)=>a+b,0);
+}
+function updateAtwLink(){
+  const f=$('#fIss'), box=$('#atwlink'); if(!f||!box) return;
+  const raw=f.elements.atw.value.trim(), key=atwKey(raw);
+  if(!key){ box.className='info'; box.textContent='Enter or pick a Ref ATW number to link its details from the ATW Registry.'; return; }
+  const a=atwRows(S).find(x=>atwKey(x.atw)===key);
+  if(!a){ box.className='info bad'; box.innerHTML='<b>'+esc(raw)+'</b> is not in the ATW Registry.'; return; }
+  const cur=f.dataset.id?S.issues.find(i=>i.id===f.dataset.id):null;
+  const prior=a.withdrawn-((cur&&atwKey(cur.atw)===key)?(+cur.qty||0):0), thisQty=issueTotals(f), after=a.quantity-prior-thisQty;
+  box.className='info'+(after<0?' bad':'');
+  box.innerHTML='<b>ATW linked: '+esc(a.atw)+'</b><br>Source mill '+esc(a.mill||'-')+' · DR # '+esc(a.dr||'-')+' · Shipping date '+(a.ship?fd(a.ship):'not yet shipped')+'<br>ATW quantity <b>'+nf(a.quantity)+'</b> · withdrawn so far <b>'+nf(prior)+'</b> · this withdrawal <b>'+nf(thisQty)+'</b> · balance after <b>'+nf(after)+'</b>';
 }
 function updateIssueInfo(){
   const f=$('#fIss'); if(!f) return; const info=$('#info'), c=compute(), o=c.by[f.elements.sro.value];
@@ -1047,8 +1069,9 @@ function withdrawalSheet(c){
     r++;
   });
   r++;
-  span(r,0,6,'TOTAL WITHDRAWAL PER ATW NUMBER',{font:fnt(12,true,'FFFFFF'),fill:GREEN,al:{horizontal:'left',vertical:'center',indent:1},border:0}); H[r]=22; r++;
-  head(r,['Ref ATW Number','Date','Client','SRO Number','Type of Sugar','Batch Codes','Total Quantity']); r++;
+  span(r,0,12,'TOTAL WITHDRAWAL PER ATW NUMBER',{font:fnt(12,true,'FFFFFF'),fill:GREEN,al:{horizontal:'left',vertical:'center',indent:1},border:0}); H[r]=22; r++;
+  head(r,['Ref ATW Number','Date','Client','SRO Number','Type of Sugar','Batch Codes','Total Quantity','ATW Source Mill','Total ATW Quantity','ATW Withdrawal Quantity','ATW Balance','DR #','Shipping Date']); r++;
+  const amap=Object.create(null); exportAtwRows().forEach(x=>{ amap[String(x.atw||'').trim().toUpperCase()]=x; });
   const am0=Object.create(null), al=[];
   c.sorted.forEach(i=>{ const k=i.atw||'(no ATW)'; if(!am0[k]){ am0[k]={k:k,items:[]}; al.push(am0[k]); } am0[k].items.push(i); });
   al.forEach((a,ix)=>{
@@ -1058,6 +1081,9 @@ function withdrawalSheet(c){
     set(r,2,uniq(i=>(i.client||'').trim()),{fill:f}); set(r,3,uniq(i=>i.sro),{fill:f}); set(r,4,uniq(typeOf),{fill:f});
     set(r,5,it.length,{z:'#,##0',fill:f,al:CEN});
     set(r,6,sum(it,i=>+i.qty||0),{fill:AMB,font:fnt(10,true,GREEN)});
+    const ra=amap[String(a.k||'').trim().toUpperCase()];
+    set(r,7,ra?ra.mill:'',{fill:f}); set(r,8,ra?(+ra.qty||0):'',{fill:f}); set(r,9,ra?ra.out:'',{fill:f}); set(r,10,ra?ra.bal:'',{fill:f,font:fnt(10,true,GREEN)}); set(r,11,ra?ra.dr:'',{fill:f});
+    set(r,12,(ra&&ra.ship)?serial(ra.ship):'',{z:'dd-mmm-yyyy',fill:f,al:CEN});
     r++;
   });
   r++;
@@ -1334,8 +1360,20 @@ function deliveryFilters(){
  return '<div class="filter-panel"><label class="f wide">Find deliveries<input id="deliveryQuery" type="search" value="'+esc(deliveryFilter.query)+'" placeholder="ATW, SRO, client, batch, vessel…"></label><label class="f">From<input type="date" data-delivery="from" value="'+esc(deliveryFilter.from)+'"></label><label class="f">To<input type="date" data-delivery="to" value="'+esc(deliveryFilter.to)+'"></label><label class="f wide">Client<select data-delivery="client">'+options(knownClients(),deliveryFilter.client,'All clients')+'</select></label><button class="btn" data-act="resetDelivery">Clear filters</button></div>';
 }
 function vDashboard(){
+ const rows=readOnly?[]:atwRows(S);
+ const unshipped=rows.filter(row=>!row.shipped);
+ const shippedCount=rows.length-unshipped.length;
+ const atwCard=(key,label,count)=>'<button type="button" class="tc'+(key==='pending'?' warn':'')+'" data-act="gotoAtw" data-filter="'+key+'"><b>'+label+'</b><span class="num">'+count+'</span><small>ATW'+(count===1?'':'s')+' · tap to view</small></button>';
  return '<section id="inventoryCharts" class="admin-statistics" aria-label="Dashboard charts"></section>'+
-   (!readOnly&&atwRows(S).length?'<section class="atw-registry"><div class="sec"><h2>ATW shipping summary</h2><button class="btn" data-act="tab" data-tab="atw">Open ATW Registry</button></div><div id="atwMillChart"></div></section>':'');
+   (rows.length?'<section class="atw-registry" aria-label="ATW shipping summary"><div class="sec"><h2>ATW shipping summary</h2><button class="btn" data-act="tab" data-tab="atw">Open ATW Registry</button></div>'+
+     '<div class="tcards">'+atwCard('pending','Not shipped',unshipped.length)+atwCard('shipped','Shipped',shippedCount)+'</div>'+
+     '<div id="atwMillChart"></div>'+
+     '<div class="sec"><h3 class="atw-ns-heading">ATWs not shipped</h3></div>'+
+     (unshipped.length?'<div class="card atw-ns-card"><div class="tabwrap" tabindex="0" role="region" aria-label="ATWs not shipped"><table class="led"><thead><tr><th>ATW No.</th><th>Source mill</th><th class="r">ATW qty</th><th>DR #</th></tr></thead><tbody>'+
+       unshipped.slice(0,8).map(a=>'<tr data-act="editAtw" data-id="'+esc(a.id)+'"><td><b>'+esc(a.atw)+'</b></td><td>'+esc(a.mill||'-')+'</td><td class="r">'+nf(a.quantity)+'</td><td>'+esc(a.dr||'-')+'</td></tr>').join('')+
+       '</tbody></table></div>'+(unshipped.length>8?'<div class="atw-ns-more"><button type="button" class="btn" data-act="gotoAtw" data-filter="pending">View all '+unshipped.length+' not shipped</button></div>':'')+'</div>':
+       '<div class="card atw-all-shipped">All ATWs have been shipped.</div>')+
+     '</section>':'');
 }
 
 let atwFilter='all', atwQuery='';
@@ -1463,6 +1501,7 @@ document.addEventListener('click',async e=>{
   if(readOnly&&!['tab','filter','sro','client','company','setCompany','close','resetDelivery','xlsx'].includes(a))return;
   switch(a){
     case 'atwFilter': atwFilter=d.filter;render();$('#main [data-filter="'+atwFilter+'"]')?.focus();break;
+    case 'gotoAtw': if(readOnly)break; atwFilter=d.filter||'all'; tab='atw'; adminView=false; rememberNavigation(); closeSheet(); render(); trackPage(tab); window.scrollTo(0,0); break;
     case 'newAtw': openAtw();break;
     case 'editAtw': openAtw(d.id);break;
     case 'deleteAtw': {
@@ -1503,7 +1542,7 @@ document.addEventListener('click',async e=>{
     case 'editIssue': { const i=S.issues.find(x=>x.id===d.id); if(i) issueSheet({edit:i}); break; }
     case 'client': clientSheet(d.name); break;
     case 'addBatch': $('#batches').insertAdjacentHTML('beforeend',batchRow()); break;
-    case 'rmBatch': { const b=$('#batches'); if(b.children.length>1){ t.closest('.batch').remove(); updateIssueInfo(); } break; }
+    case 'rmBatch': { const b=$('#batches'); if(b.children.length>1){ t.closest('.batch').remove(); updateIssueInfo(); updateAtwLink(); } break; }
     case 'delReceipt': { const r=S.receipts.find(x=>x.id===d.id); if(!r) break; const n=S.issues.filter(i=>i.sro===r.sro).length;
       if(await ask('Delete SRO quantity',(n?n+' issuance line'+(n>1?'s':'')+' refer to '+r.sro+' and will be flagged as unmatched. ':'')+'Delete '+r.sro+'?','Delete',true)){ S.receipts=S.receipts.filter(x=>x.id!==r.id); if(!await save()) return; closeSheet(); render(); toast('SRO quantity deleted'); } break; }
     case 'delIssue': { if(await ask('Delete issuance line','This removes the batch line permanently.','Delete',true)){ S.issues=S.issues.filter(x=>x.id!==d.id); if(!await save()) return; closeSheet(); render(); toast('Line deleted'); } break; }
@@ -1541,14 +1580,14 @@ document.addEventListener('input',async e=>{
   else if(e.target.id==='rq'){ rq=e.target.value; updateRList(); }
   
   else if(e.target.form?.id==='fAtw'&&['atw','qty','wd','ship'].includes(e.target.name)) updateAtwForm(e.target.form);
-  else if(e.target.closest&&e.target.closest('#fIss')) updateIssueInfo();
+  else if(e.target.closest&&e.target.closest('#fIss')){ updateIssueInfo(); updateAtwLink(); }
 });
 document.addEventListener('change',async e=>{ if(!ready||saving) return; if(readOnly&&!e.target.dataset.delivery&&!e.target.dataset.report)return; if(e.target.id==='appearance'){applyTheme(e.target.value);return;}
  if(e.target.id==='unit'){const unit=e.target.value.trim();if(!unit){e.target.value=S.unit;toast('Enter a quantity unit.');return;}S.unit=unit;if(await save())render();return;}
  if(e.target.id==='lowStockPercent'){const value=Number(e.target.value); if(!Number.isFinite(value)||value<0||value>100){toast('Enter a percentage from 0 to 100.');e.target.value=threshold(S);return;} S.lowStockPercent=value;if(!await save())return;render();}
  if(e.target.dataset.delivery){deliveryFilter[e.target.dataset.delivery]=e.target.value;render();}
  if(e.target.dataset.report){reportFilter[e.target.dataset.report]=e.target.value;render();}
- if(e.target.closest&&e.target.closest('#fIss')) updateIssueInfo(); });
+ if(e.target.closest&&e.target.closest('#fIss')){ updateIssueInfo(); updateAtwLink(); } });
 document.addEventListener('keydown',modalKeyboard,true);
 
 function restrictPublicControls(){

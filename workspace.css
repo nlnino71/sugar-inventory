@@ -346,3 +346,12 @@ body.login-screen #account{border:0;background:transparent;padding:30px 22px;max
 .atw-registry .atw-pending,.atw-registry .tc.warn{border-color:var(--alert)}
 .atw-registry .tc.warn:not(.on) .num{color:var(--alert)}
 .atw-registry .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.atw-registry .tcards{margin-bottom:12px}
+.atw-registry .atw-ns-heading{color:var(--alert);font-size:17px}
+.atw-registry .atw-ns-card{padding:4px 14px;border-color:var(--alert);background:var(--alert-bg)}
+.atw-registry .atw-ns-card tr[data-act="editAtw"]{cursor:pointer}
+.atw-registry .atw-ns-more{padding:8px 0}
+.atw-registry .atw-all-shipped{padding:12px 14px;color:var(--cane);font-weight:600}
+.atwlink{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--soft);font-size:12.5px;line-height:1.5}
+.atwlink b{font-weight:600}
+.atwlink .atw-unshipped{color:var(--alert);font-weight:600}

@@ -23,8 +23,9 @@ test('client workbook formatting preserves exact quantities, dates, branding and
  assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='__proto__'));
  assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='Van # / Truck Plate #'));
  assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='ABC 1234'));
- assert.ok(!Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='DR #'));
- assert.ok(!Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='Shipping Date'));
+ assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='ATW Source Mill'));
+ assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='ATW Balance'));
+ assert.ok(Object.values(wb.Sheets.Withdrawal).some(c=>c?.v==='DR-200'));
  assert.equal(wb.Sheets['ATW Registry'].G5.v,'Sailing Date');
  assert.equal(wb.Sheets['ATW Registry'].I5.v,'Status');
  assert.ok(Object.values(wb.Sheets['ATW Registry']).some(c=>c?.v==='ATW-1'));
