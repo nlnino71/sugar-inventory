@@ -442,7 +442,7 @@ function updateRList(){
 
 function issueGroups(c,items=S.issues){
   const g=Object.create(null);
-  [...items].forEach(i=>{ const k=[i.date,i.atw,i.sro,i.client,i.waybill,i.van].join('|'); (g[k]||(g[k]={key:k,date:i.date,atw:i.atw,sro:i.sro,client:i.client,permit:i.permit,waybill:i.waybill,van:i.van,bol:i.bol,vessel:i.vessel,voy:i.voy,sail:i.sail,type:i.type,items:[],seq:0})).items.push(i); g[k].seq=Math.max(g[k].seq,i.seq); });
+  [...items].forEach(i=>{ const k=[i.date,i.atw,i.sro,i.client,i.waybill,i.van].join('|'); (g[k]||(g[k]={key:k,date:i.date,atw:i.atw,sro:i.sro,client:i.client,permit:i.permit,waybill:i.waybill,van:i.van,dr:i.dr,shipd:i.shipd,bol:i.bol,vessel:i.vessel,voy:i.voy,sail:i.sail,type:i.type,items:[],seq:0})).items.push(i); g[k].seq=Math.max(g[k].seq,i.seq); });
   return Object.values(g).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.seq-a.seq);
 }
 function vIssue(){
@@ -456,7 +456,7 @@ function vIssue(){
     return '<div class="card"><div class="row"><span class="sro-no">'+esc(g.atw||'No ATW no.')+'</span><span class="sub" style="margin:0">'+fd(g.date)+'</span></div>'+
       '<div class="sub" style="margin-bottom:4px">'+esc(g.client||'No client')+' · '+esc(g.sro)+'</div>'+
       (missing?'<div class="err" style="margin:0 0 4px">This SRO is not in SRO Quantity.</div>':'')+
-      '<div class="kv"><span>Permit <b>'+esc(g.permit||'-')+'</b></span><span>Waybill <b>'+esc(g.waybill||'-')+'</b></span><span>Van/Truck <b>'+esc(g.van||'-')+'</b></span></div>'+
+      '<div class="kv"><span>Permit <b>'+esc(g.permit||'-')+'</b></span><span>Waybill <b>'+esc(g.waybill||'-')+'</b></span><span>Van/Truck <b>'+esc(g.van||'-')+'</b></span><span>DR # <b>'+esc(g.dr||'-')+'</b></span><span>Shipping <b>'+(g.shipd?fd(g.shipd):'-')+'</b></span></div>'+
       ((g.bol||g.vessel||g.voy||g.sail)?'<div class="kv"><span>B/L <b>'+esc(g.bol||'-')+'</b></span><span>Vessel <b>'+esc(g.vessel||'-')+(g.voy?' / '+esc(g.voy):'')+'</b></span><span>Sails <b>'+(g.sail?fd(g.sail):'-')+'</b></span></div>':'')+
       '<div class="lines">'+g.items.map(i=>'<button class="line" data-act="editIssue" data-id="'+esc(i.id)+'"><span>'+esc(i.batch||'No batch code')+'</span><b>'+nf(i.qty)+'</b></button>').join('')+'</div>'+
       '<div class="tot"><span>Total</span><span class="num" style="font-size:19px">'+nf(tot)+'</span></div></div>';
@@ -640,6 +640,8 @@ function issueSheet(opt){
    '<label class="f">Client<input name="client" list="dlClients" value="'+esc(e?e.client:'')+'" autocomplete="off" required></label></div>'+
    '<div class="two"><label class="f">SRA permit no.<input name="permit" value="'+esc(e?e.permit:'')+'" autocomplete="off"></label>'+
    '<label class="f">Mill waybill number<input name="waybill" value="'+esc(e?e.waybill:'')+'" autocomplete="off"></label></div>'+
+   '<div class="two"><label class="f">DR #<input name="dr" value="'+esc(e?e.dr:'')+'" autocomplete="off"></label>'+
+   '<label class="f">Shipping date<input type="date" name="shipd" value="'+esc(e?e.shipd:'')+'"></label></div>'+
    '<label class="f">Van # / Truck plate #<input name="van" value="'+esc(e?e.van:'')+'" autocomplete="off"></label>'+
    '<div class="two"><label class="f">Bill of lading no.<input name="bol" value="'+esc(e?e.bol:'')+'" autocomplete="off"></label>'+
    '<label class="f">Vessel<input name="vessel" value="'+esc(e?e.vessel:'')+'" autocomplete="off"></label></div>'+
@@ -672,7 +674,7 @@ async function saveIssue(f){
   const tot=lines.reduce((a,l)=>a+l.qty,0), cur=id?S.issues.find(i=>i.id===id):null;
   const avail=o?o.balance+(cur&&cur.sro===o.sro?(+cur.qty||0):0):null;
   if(o && tot>avail && !(await ask('Over-issuing',nf(tot-avail)+' more than the '+nf(avail)+' available on '+o.sro+'. Save anyway?','Save anyway'))) return;
-  const base={date:v('date'),sro:v('sro'),atw:v('atw'),type:o?o.type:(cur?cur.type:''),client:v('client'),permit:v('permit'),waybill:v('waybill'),van:v('van'),bol:v('bol'),vessel:v('vessel'),voy:v('voy'),sail:v('sail')};
+  const base={date:v('date'),sro:v('sro'),atw:v('atw'),type:o?o.type:(cur?cur.type:''),client:v('client'),permit:v('permit'),waybill:v('waybill'),van:v('van'),dr:v('dr'),shipd:v('shipd'),bol:v('bol'),vessel:v('vessel'),voy:v('voy'),sail:v('sail')};
   if(cur) Object.assign(cur,base,{batch:lines[0].batch,qty:lines[0].qty});
   else lines.forEach(l=>S.issues.push(Object.assign({id:uid(),seq:++S.seq},base,{batch:l.batch,qty:l.qty})));
   if(base.client && !S.clients.includes(base.client)) S.clients.push(base.client);
@@ -695,9 +697,9 @@ function clientSheet(name){
 const stamp=()=>today();
 function csv(rows){ return '\ufeff'+rows.map(r=>r.map(v=>{ v=v==null?'':String(v); return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(',')).join('\r\n'); }
 const REC_H=['SRO Date','SRO Number','Type of Sugar','Mill Source','Quantity','Crop Year'];
-const ISS_H=['Date','SRO Number','Ref ATW Number','Type of Sugar','Client','SRA Permit No.','Mill Waybill Number','Batch Codes','Quantity per Batch Code','Bill of Lading No.','Vessel','Voy No.','Sailing Date','Van # / Truck Plate #'];
+const ISS_H=['Date','SRO Number','Ref ATW Number','Type of Sugar','Client','SRA Permit No.','Mill Waybill Number','Batch Codes','Quantity per Batch Code','Bill of Lading No.','Vessel','Voy No.','Sailing Date','Van # / Truck Plate #','DR #','Shipping Date'];
 const recRows=()=>[...S.receipts].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(r=>[r.date,r.sro,r.type,r.mill,r.qty,r.crop]);
-const issRows=()=>compute().sorted.map(i=>[i.date,i.sro,i.atw,i.type,i.client,i.permit,i.waybill,i.batch,i.qty,i.bol,i.vessel,i.voy,i.sail,i.van]);
+const issRows=()=>compute().sorted.map(i=>[i.date,i.sro,i.atw,i.type,i.client,i.permit,i.waybill,i.batch,i.qty,i.bol,i.vessel,i.voy,i.sail,i.van,i.dr,i.shipd]);
 async function saveFile(name,data){
   if(!DL){ toast('Downloads are not available in this view.'); return; }
   try{ await DL.save({filename:name,data});toast('Download ready. If it did not start, use Download file.'); }
@@ -1012,7 +1014,7 @@ function sroQuantitySheet(c){
 }
 function withdrawalSheet(c){
   const X=window.XLSX, ws={}, merges=[], H={};
-  const GREEN=brandHex(), LG=lgHex(), AMB='FFE699', LAMB='FFF2CC', BAND='F3F7F4', LAST=13;
+  const GREEN=brandHex(), LG=lgHex(), AMB='FFE699', LAMB='FFF2CC', BAND='F3F7F4', LAST=15;
   const T={style:'thin',color:{rgb:'BFBFBF'}}, BOX={top:T,bottom:T,left:T,right:T};
   const fnt=(sz,bold,rgb,it)=>({name:'Calibri',sz:sz,bold:!!bold,italic:!!it,color:{rgb:rgb||'000000'}});
   const CEN={horizontal:'center',vertical:'center'};
@@ -1064,7 +1066,7 @@ function withdrawalSheet(c){
   groups.forEach(x=>{
     const g=x.g;
     span(r,0,LAST,x.t.name.toUpperCase()+'   |   '+g.length+' batch code'+(g.length>1?'s':''),{font:fnt(12,true,GREEN),fill:tbHex(),al:{horizontal:'left',vertical:'center',indent:1}}); H[r]=24; r++;
-    head(r,['Date','SRO Number','Ref ATW Number','Client','SRA Permit No.','Mill Waybill Number','Van # / Truck Plate #','Batch Codes','Quantity per Batch Code','Bill of Lading No.','Vessel','Voy No.','Sailing Date','SRO Balance After This Line']); r++;
+    head(r,['Date','SRO Number','Ref ATW Number','Client','SRA Permit No.','Mill Waybill Number','Van # / Truck Plate #','Batch Codes','Quantity per Batch Code','Bill of Lading No.','Vessel','Voy No.','Sailing Date','SRO Balance After This Line','DR #','Shipping Date']); r++;
     const ag=[], amm=Object.create(null);
     g.forEach(i=>{ const k=i.atw||'(no ATW)'; if(!amm[k]){ amm[k]={k:k,items:[]}; ag.push(amm[k]); } amm[k].items.push(i); });
     let ix=0;
@@ -1078,6 +1080,7 @@ function withdrawalSheet(c){
         set(r,9,i.bol,{fill:f}); set(r,10,i.vessel,{fill:f}); set(r,11,i.voy,{fill:f});
         set(r,12,i.sail?serial(i.sail):'',{z:'dd-mmm-yyyy',fill:f,al:CEN});
         set(r,13,c.run[i.id]==null?'':c.run[i.id],{fill:f,font:fnt(10,true,GREEN)});
+        set(r,14,i.dr,{fill:f}); set(r,15,i.shipd?serial(i.shipd):'',{z:'dd-mmm-yyyy',fill:f,al:CEN});
         r++;
       });
       const o4={fill:LAMB,font:fnt(10,true)};
@@ -1092,7 +1095,7 @@ function withdrawalSheet(c){
   for(let R=0;R<=endR;R++) for(let C=0;C<=endC;C++){ const a=X.utils.encode_cell({r:R,c:C}); if(!ws[a]) ws[a]={t:'s',v:'',s:{fill:FILL(canvasHex())}}; }
   ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:endR,c:endC}});
   ws['!merges']=merges;
-  ws['!cols']=[20,18,17,20,17,18,18,16,16,18,18,10,14,18,6,6].map(w=>({wch:w}));
+  ws['!cols']=[20,18,17,20,17,18,18,16,16,18,18,10,14,18,14,14,6,6].map(w=>({wch:w}));
   ws['!rows']=[]; Object.keys(H).forEach(k=>{ ws['!rows'][+k]={hpt:H[k]}; });
   return ws;
 }
@@ -1193,28 +1196,29 @@ function atwSheetFor(onlyNS){
   };
   const span=(r,c1,c2,v,o)=>{ for(let k=c1;k<=c2;k++) set(r,k,k===c1?v:'',o); if(c2>c1) merges.push({s:{r:r,c:c1},e:{r:r,c:c2}}); };
   const all=exportAtwRows().sort((x,y)=>natCmp(x.atw,y.atw)), ns=all.filter(r=>!r.shipped), rows=onlyNS?ns:all;
-  const LAST=7; let r=0;
+  const LAST=8; let r=0;
   span(r,0,LAST,onlyNS?'ATW NOT SHIPPED':'ATW REGISTRY',{font:fnt(18,true,'FFFFFF'),fill:GREEN,al:{horizontal:'left',vertical:'center',indent:1},border:0}); H[r]=34; r++;
   span(r,0,LAST,COMPANY+'   |   As of '+fd(today())+'   |   ATWs: '+all.length+'   |   Not shipped: '+ns.length+'   |   Shipped: '+(all.length-ns.length),{font:fnt(10,false,'404040',true),fill:LG,al:{horizontal:'left',vertical:'center',indent:1},border:0}); H[r]=20; r++;
   span(r,0,LAST,'Rows highlighted in red are ATWs that have not been shipped (no shipping date).',{font:fnt(10,true,NSC),fill:NSF,al:{horizontal:'left',vertical:'center',indent:1},border:0}); H[r]=20; r+=2;
-  ['ATW No.','Source Mill','Total ATW Quantity','Withdrawal Quantity','DR #','Shipping Date','Balance','Status'].forEach((l,i)=>set(r,i,l,{font:fnt(10,true),fill:YELLOW,al:{horizontal:'center',vertical:'center',wrapText:true}})); H[r]=28; r++;
+  ['ATW No.','Source Mill','Total ATW Quantity','Withdrawal Quantity','DR #','Shipping Date','Sailing Date','Balance','Status'].forEach((l,i)=>set(r,i,l,{font:fnt(10,true),fill:YELLOW,al:{horizontal:'center',vertical:'center',wrapText:true}})); H[r]=28; r++;
   if(!rows.length){ span(r,0,LAST,onlyNS?'All ATWs have been shipped.':'No ATWs recorded yet.',{font:fnt(11,true,'006100'),fill:'C6EFCE',al:{horizontal:'center',vertical:'center'}}); r++; }
   rows.forEach((a,ix)=>{
     const f=a.shipped?(ix%2?BAND:'FFFFFF'):NSF, ft=a.shipped?fnt(10):fnt(10,true,NSC);
     set(r,0,a.atw,{fill:f,font:a.shipped?fnt(10,true):ft}); set(r,1,a.mill,{fill:f,font:ft});
     set(r,2,+a.qty||0,{fill:f,font:ft}); set(r,3,a.out,{fill:f,font:ft}); set(r,4,a.dr,{fill:f,font:ft});
     set(r,5,a.ship?serial(a.ship):'',{z:'dd-mmm-yyyy',fill:f,font:ft,al:{horizontal:'center',vertical:'center'}});
-    set(r,6,a.bal,{fill:f,font:a.shipped?fnt(10,true):ft});
-    if(!a.shipped) set(r,7,'NOT SHIPPED',{fill:'C00000',font:fnt(10,true,'FFFFFF')});
-    else if(a.bal>0) set(r,7,'Shipped - balance left',{fill:'FFEB9C',font:fnt(10,true,'9C5700')});
-    else set(r,7,'Shipped',{fill:'C6EFCE',font:fnt(10,true,'006100')});
+    set(r,6,a.sail?serial(a.sail):'',{z:'dd-mmm-yyyy',fill:f,font:ft,al:{horizontal:'center',vertical:'center'}});
+    set(r,7,a.bal,{fill:f,font:a.shipped?fnt(10,true):ft});
+    if(!a.shipped) set(r,8,'NOT SHIPPED',{fill:'C00000',font:fnt(10,true,'FFFFFF')});
+    else if(a.bal>0) set(r,8,'Shipped - balance left',{fill:'FFEB9C',font:fnt(10,true,'9C5700')});
+    else set(r,8,'Shipped',{fill:'C6EFCE',font:fnt(10,true,'006100')});
     r++;
   });
   const endR=r+1, endC=LAST+2;
   for(let R=0;R<=endR;R++) for(let C=0;C<=endC;C++){ const a=X.utils.encode_cell({r:R,c:C}); if(!ws[a]) ws[a]={t:'s',v:'',s:{fill:FILL(canvasHex())}}; }
   ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:endR,c:endC}});
   ws['!merges']=merges;
-  ws['!cols']=[18,22,18,18,16,16,16,24,6,6].map(w=>({wch:w}));
+  ws['!cols']=[18,22,18,18,16,16,16,16,24,6,6].map(w=>({wch:w}));
   ws['!rows']=[]; Object.keys(H).forEach(k=>{ ws['!rows'][+k]={hpt:H[k]}; });
   return ws;
 }
@@ -1266,12 +1270,12 @@ async function importCSV(text){
   const importedQty=(row,column)=>{const value=num(row[column]),label=unitColumn>=0?row[unitColumn]:'';if(!Number.isFinite(value))return value;try{return label&&label!==S.unit?convertQuantity(value,unitWeight(label),unitWeight(S.unit)):value;}catch{return NaN;}};
   const ixa=(...n)=>{ for(const x of n){ const k=ix(x); if(k>=0) return k; } return -1; };
   if(ix('Ref ATW Number')>=0){
-    const ci={date:ix('Date'),sro:ix('SRO Number'),atw:ix('Ref ATW Number'),type:ix('Type of Sugar'),client:ix('Client'),permit:ix('SRA Permit No.'),waybill:ix('Mill Waybill Number'),batch:ix('Batch Codes'),qty:ix('Quantity per Batch Code'),bol:ixa('Bill of Lading No.','Bill of Lading #','Bill of Lading','B/L No.'),vessel:ix('Vessel'),voy:ixa('Voy No.','Voy No','Voyage No.'),sail:ix('Sailing Date'),van:ixa('Van # / Truck Plate #','Van #','Truck Plate #','Van/Truck Plate #')};
+    const ci={date:ix('Date'),sro:ix('SRO Number'),atw:ix('Ref ATW Number'),type:ix('Type of Sugar'),client:ix('Client'),permit:ix('SRA Permit No.'),waybill:ix('Mill Waybill Number'),batch:ix('Batch Codes'),qty:ix('Quantity per Batch Code'),bol:ixa('Bill of Lading No.','Bill of Lading #','Bill of Lading','B/L No.'),vessel:ix('Vessel'),voy:ixa('Voy No.','Voy No','Voyage No.'),sail:ix('Sailing Date'),van:ixa('Van # / Truck Plate #','Van #','Truck Plate #','Van/Truck Plate #'),dr:ixa('DR #','DR No.','DR'),shipd:ixa('Shipping Date','Ship Date')};
     if(ci.date<0||ci.sro<0||ci.qty<0) return 'Issuance CSV needs Date, SRO Number and Quantity per Batch Code columns.';
     let n=0,skip=0; const g=(r,k)=>ci[k]>=0?String(r[ci[k]]||'').trim():'';
     rows.slice(1).forEach(r=>{ const qty=importedQty(r,ci.qty), sro=g(r,'sro'), date=normDate(r[ci.date]);
       if(!sro||!(qty>0)||!date){ skip++; return; }
-      S.issues.push({id:uid(),seq:++S.seq,date,sro,atw:g(r,'atw'),type:g(r,'type'),client:g(r,'client'),permit:g(r,'permit'),waybill:g(r,'waybill'),van:g(r,'van'),batch:g(r,'batch'),qty,bol:g(r,'bol'),vessel:g(r,'vessel'),voy:g(r,'voy'),sail:(ci.sail>=0&&String(r[ci.sail]||'').trim())?normDate(r[ci.sail]):''}); n++;
+      S.issues.push({id:uid(),seq:++S.seq,date,sro,atw:g(r,'atw'),type:g(r,'type'),client:g(r,'client'),permit:g(r,'permit'),waybill:g(r,'waybill'),van:g(r,'van'),dr:g(r,'dr'),shipd:(ci.shipd>=0&&String(r[ci.shipd]||'').trim())?normDate(r[ci.shipd]):'',batch:g(r,'batch'),qty,bol:g(r,'bol'),vessel:g(r,'vessel'),voy:g(r,'voy'),sail:(ci.sail>=0&&String(r[ci.sail]||'').trim())?normDate(r[ci.sail]):''}); n++;
       const cl=g(r,'client'); if(cl&&!S.clients.includes(cl)) S.clients.push(cl); });
     if(!await save()) return; return 'Imported '+n+' issuance line'+(n===1?'':'s')+(skip?', skipped '+skip+' incomplete':'')+'.';
   }
@@ -1317,7 +1321,7 @@ async function loadSample(){
   const SH={'0005':{bol:'BL-MNL-88101',vessel:'MV Pacific Star',voy:'V.012',sail:'2026-09-15'},'0010':{bol:'BL-MNL-88117',vessel:'MV Visayas Trader',voy:'V.044',sail:'2026-09-25'},'0016':{bol:'BL-MNL-88130',vessel:'MV Pacific Star',voy:'V.013',sail:'2026-10-03'}};
   S=blank();
   R.forEach(r=>S.receipts.push({id:uid(),date:r[0],crop:'2026-2027',sro:r[1],type:r[2],mill:r[3],qty:r[4]}));
-  I.forEach(x=>{ const sro='SRO-2026-'+x[1]; x[4].forEach(b=>S.issues.push(Object.assign({id:uid(),seq:++S.seq,date:'2026-'+x[0],sro,atw:'ATW-2026-'+x[2],type:T[sro],client:x[3],permit:'SRA-P-'+x[2],waybill:'WB-'+(1000+ +x[2]),batch:b[0],qty:b[1]},SH[x[2]]||{}))); if(!S.clients.includes(x[3])) S.clients.push(x[3]); });
+  I.forEach(x=>{ const sro='SRO-2026-'+x[1]; x[4].forEach(b=>S.issues.push(Object.assign({id:uid(),seq:++S.seq,date:'2026-'+x[0],sro,atw:'ATW-2026-'+x[2],type:T[sro],client:x[3],permit:'SRA-P-'+x[2],waybill:'WB-'+(1000+ +x[2]),dr:'DR-'+(5000+ +x[2]),shipd:'2026-'+x[0],batch:b[0],qty:b[1]},SH[x[2]]||{}))); if(!S.clients.includes(x[3])) S.clients.push(x[3]); });
   if(!await save()) return false; render(); return true;
 }
 
@@ -1339,7 +1343,7 @@ function vDashboard(){
 
 let atwFilter='all', atwQuery='';
 function vAtw(){
- const rows=atwRows(S), pending=rows.filter(row=>!row.ship).length;
+ const rows=atwRows(S), pending=rows.filter(row=>!row.shipped).length;
  const filter=(key,label,count)=>'<button type="button" class="tc'+(key==='pending'?' warn':'')+(key===atwFilter?' on':'')+'" data-act="atwFilter" data-filter="'+key+'" aria-pressed="'+(key===atwFilter)+'"><b>'+label+'</b><span class="num">'+count+'</span></button>';
  return '<section class="atw-registry" aria-label="ATW Registry">'+
    '<button class="btn primary block" type="button" data-act="newAtw">New ATW</button>'+
@@ -1348,31 +1352,27 @@ function vAtw(){
    (atwFilter==='all'?'':filter('all','Show all',rows.length))+'</div>'+
    '<div class="search"><input id="atwQuery" type="search" aria-label="Search ATW registry" placeholder="Search ATW no., mill, DR #" value="'+esc(atwQuery)+'"></div>'+
    '<div id="atwList" class="atw-list" role="region" aria-label="ATW records">'+atwCards(rows)+'</div>':
-   '<div class="empty"><b>No ATWs recorded yet.</b>Add an ATW to track its source mill and quantity. Shipping date, DR #, and withdrawal quantity are captured from the Withdrawal tab.</div>')+'</section>';
+   '<div class="empty"><b>No ATWs recorded yet.</b>Add an ATW to track its source mill, quantity, DR #, shipping date, and sailing date.</div>')+'</section>';
 }
 
 function formatSailingDates(dates){
  return (dates||[]).map(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)?fd(date):date).join(', ');
 }
 
-function atwShippingLabel(row){
- const dates=row?.sailingDates?.length?row.sailingDates:(row?.ship?[row.ship]:[]);
- return formatSailingDates(dates);
-}
-
 function atwCards(rows){
  const needle=atwQuery.trim().toLowerCase();
- const matches=rows.filter(row=>(atwFilter==='all'||!!row.ship===(atwFilter==='shipped'))&&
-   [row.atw,row.mill,row.dr,row.ship,...row.sailingDates,atwShippingLabel(row)].join(' ').toLowerCase().includes(needle));
+ const matches=rows.filter(row=>(atwFilter==='all'||!!row.shipped===(atwFilter==='shipped'))&&
+   [row.atw,row.mill,row.dr,row.ship,...row.sailingDates,formatSailingDates(row.sailingDates)].join(' ').toLowerCase().includes(needle));
  if(!matches.length)return '<div class="empty">No ATW matches.</div>';
  return matches.map(row=>{
-   const shippedLabel=atwShippingLabel(row);
-   return '<button type="button" class="card atw-card'+(row.ship?'':' atw-pending')+'" data-act="editAtw" data-id="'+esc(row.id)+'" aria-label="Edit ATW '+esc(row.atw)+'">'+
-     '<div class="row"><span class="sro-no">'+esc(row.atw)+'</span><span class="chip '+(!row.ship?'over':row.balance>0?'low':'ok')+'">'+esc(row.status)+'</span></div>'+
-     '<div class="sub">'+esc(row.mill||'No source mill')+' · DR # '+esc(row.dr||'—')+' · '+(shippedLabel?'Shipped '+esc(shippedLabel):'Not yet shipped')+'</div>'+
+   const sailingLabel=row.sail?fd(row.sail)+(row.sailingDates.length>1?' (+'+(row.sailingDates.length-1)+' more)':''):'Not yet';
+   return '<button type="button" class="card atw-card'+(row.shipped?'':' atw-pending')+'" data-act="editAtw" data-id="'+esc(row.id)+'" aria-label="Edit ATW '+esc(row.atw)+'">'+
+     '<div class="row"><span class="sro-no">'+esc(row.atw)+'</span><span class="chip '+(!row.shipped?'over':row.balance>0?'low':'ok')+'">'+esc(row.status)+'</span></div>'+
+     '<div class="sub">'+esc(row.mill||'No source mill')+' · DR # '+esc(row.dr||'—')+' · '+(row.ship?'Shipped '+fd(row.ship):'Not yet shipped')+'</div>'+
      '<div class="nums"><div><span>Total ATW qty</span><b>'+nf(row.quantity)+'</b></div>'+
      '<div><span>Withdrawal qty</span><b>'+nf(row.withdrawn)+'</b></div>'+
-     '<div class="bal"><span>Balance</span><b>'+nf(row.balance)+'</b></div></div></button>';
+     '<div class="bal"><span>Balance</span><b>'+nf(row.balance)+'</b></div></div>'+
+     '<div class="kv"><span>Manual <b>'+nf(row.manual)+'</b></span><span>From Withdrawal tab <b>'+nf(row.linked)+'</b></span><span>Sailing date <b>'+esc(sailingLabel)+'</b></span></div></button>';
  }).join('');
 }
 
@@ -1380,31 +1380,41 @@ function updateAtwForm(form){
  if(!form)return;
  const summary=withdrawalSummaryForAtw(S.issues,form.elements.atw.value);
  const qty=Number(form.elements.qty.value)||0;
- const balance=Number((qty-summary.withdrawn).toFixed(6));
- const shippedLabel=formatSailingDates(summary.sailingDates);
- form.elements.withdrawalQty.value=String(summary.withdrawn);
- form.elements.dr.value=summary.dr||'—';
- form.elements.ship.value=shippedLabel||'Not yet shipped';
- $('#atwBalance').textContent='Balance: '+nf(balance);
+ const manual=Number(form.elements.wd.value)||0;
+ const out=Number((manual+summary.linked).toFixed(6));
+ const balance=Number((qty-out).toFixed(6));
+ const shipped=!!(summary.shipd||form.elements.ship.value);
+ const sailing=formatSailingDates(summary.sailingDates);
+ form.elements.linkedQty.value=nf(summary.linked);
+ form.elements.totalQty.value=nf(out);
+ form.elements.balanceQty.value=nf(balance);
+ form.elements.sailingDates.value=sailing||'None yet';
+ const info=$('#atwBalance');
+ info.className='info'+((shipped&&balance>=0)?'':' bad');
+ info.innerHTML='Status: <b>'+(shipped?'Shipped':'NOT SHIPPED')+'</b>'+(balance<0?' · withdrawal is more than the total ATW quantity':'')+'<br>Captured from Withdrawal tab: DR # <b>'+esc(summary.dr||'none yet')+'</b> · Shipping date <b>'+(summary.shipd?fd(summary.shipd):'none yet')+'</b><br><span class="hint">Total withdrawal = manual quantity + Withdrawal-tab lines that use this Ref ATW number. Balance = total ATW quantity less total withdrawal.</span>';
 }
 
 function openAtw(id){
  const row=atwRows(S).find(item=>item.id===id);
  if(id&&!row)return;
- const shippedLabel=atwShippingLabel(row);
  openSheet(sheetHead(row?'Edit ATW':'New ATW')+
    '<form id="fAtw" data-id="'+esc(id||'')+'">'+
    '<label class="f">ATW No.<input name="atw" required value="'+esc(row?.atw)+'"></label>'+
    '<label class="f">Source mill<input name="mill" value="'+esc(row?.mill)+'"></label>'+
    '<div class="two"><label class="f">Total ATW Quantity<input name="qty" type="number" min="0" step="any" required value="'+esc(row?.qty)+'"></label>'+
-   '<label class="f">Withdrawal Quantity<input name="withdrawalQty" type="text" readonly value="'+esc(row?.withdrawn??0)+'" aria-describedby="atwWithdrawalHint"></label></div>'+
-   '<p class="hint" id="atwWithdrawalHint">Captured automatically from the Withdrawal tab per Ref ATW number (Sailing date, Mill waybill number, and total quantity).</p>'+
-   '<p class="info" id="atwBalance" role="status">Balance: '+nf(row?.balance??0)+'</p>'+
-   '<div class="two"><label class="f">DR #<input name="dr" type="text" readonly value="'+esc(row?.dr||'—')+'"></label>'+
-   '<label class="f">Shipping date<input name="ship" type="text" readonly value="'+esc(shippedLabel||'Not yet shipped')+'"></label></div>'+
+   '<label class="f">DR # (fallback)<input name="dr" value="'+esc(row?.fallbackDr)+'"></label></div>'+
+   '<label class="f">Shipping date (fallback)<input type="date" name="ship" value="'+esc(row?.fallbackShip)+'"></label>'+
+   '<p class="hint">Captured automatically from Withdrawal lines; leave blank if not yet shipped.</p>'+
+   '<div class="two"><label class="f">Withdrawal qty (manual)<input name="wd" type="number" min="0" step="any" value="'+esc(row?.manual?row.manual:'')+'" placeholder="0"></label>'+
+   '<label class="f">From Withdrawal tab (auto)<input name="linkedQty" type="text" readonly tabindex="-1"></label></div>'+
+   '<div class="two"><label class="f">Total withdrawal (auto)<input name="totalQty" type="text" readonly tabindex="-1"></label>'+
+   '<label class="f">Balance (auto)<input name="balanceQty" type="text" readonly tabindex="-1"></label></div>'+
+   '<label class="f">Sailing date (auto, from Withdrawal tab)<input name="sailingDates" type="text" readonly tabindex="-1"></label>'+
+   '<div class="info" id="atwBalance" role="status"></div>'+
    '<div class="err" role="alert" id="atwError"></div><div class="btns">'+
    (row?'<button type="button" class="btn danger" data-act="deleteAtw" data-id="'+esc(id)+'">Delete ATW</button>':'')+
    '<button class="btn primary" type="submit">Save ATW</button></div></form>');
+ updateAtwForm($('#fAtw'));
 }
 
 async function saveAtw(form){
@@ -1412,8 +1422,8 @@ async function saveAtw(form){
  const field=name=>String(fields.get(name)??'').trim();
  const id=form.dataset.id||uid();
  const atw=field('atw'), qty=Number(field('qty'));
+ const wd=field('wd')===''?0:Number(field('wd'));
  const summary=withdrawalSummaryForAtw(S.issues,atw);
- const withdrawalQty=summary.withdrawn;
  const rows=atwRows(S);
  const existing=rows.find(row=>row.id===form.dataset.id);
  if(form.dataset.id&&!existing){
@@ -1424,15 +1434,20 @@ async function saveAtw(form){
    $('#atwError').textContent='Enter an ATW number and a valid quantity.';
    return;
  }
+ if(!Number.isFinite(wd)||wd<0){
+   $('#atwError').textContent='Enter a manual withdrawal quantity of zero or more.';
+   return;
+ }
  const sameNumber=row=>String(row.atw).trim().toUpperCase()===atw.toUpperCase();
  const duplicate=(!existing||!sameNumber(existing))&&rows.some(row=>row.id!==id&&sameNumber(row));
  if(duplicate&&!await ask('Duplicate ATW No.',
    atw+' is already in this registry. Save another record with this number?','Save anyway'))return;
- if(withdrawalQty>qty&&!await ask('Withdrawal exceeds total',
-   'This ATW will have a negative balance of '+nf(qty-withdrawalQty)+'. Save anyway?','Save anyway'))return;
+ const totalOut=Number((wd+summary.linked).toFixed(6));
+ if(totalOut>qty&&!await ask('Withdrawal exceeds total',
+   'This ATW will have a negative balance of '+nf(qty-totalOut)+'. Save anyway?','Save anyway'))return;
  const stored=Array.isArray(S.atws)?S.atws:[];
  S.atws=[...stored.filter(row=>row?.id!==id),
-   {id,atw,mill:field('mill'),qty}];
+   {id,atw,mill:field('mill'),qty,wd,dr:field('dr'),ship:field('ship')}];
  const saved=await save();
  if(!saved){
    if(form.isConnected)$('#atwError').textContent='The ATW was not saved. Your entries are still here. Select Save ATW to retry.';
@@ -1528,7 +1543,7 @@ document.addEventListener('input',async e=>{
   else if(e.target.id==='atwQuery'){atwQuery=e.target.value;$('#atwList').innerHTML=atwCards(atwRows(S));}
   else if(e.target.id==='rq'){ rq=e.target.value; updateRList(); }
   
-  else if(e.target.form?.id==='fAtw'&&['atw','qty'].includes(e.target.name)) updateAtwForm(e.target.form);
+  else if(e.target.form?.id==='fAtw'&&['atw','qty','wd','ship'].includes(e.target.name)) updateAtwForm(e.target.form);
   else if(e.target.closest&&e.target.closest('#fIss')) updateIssueInfo();
 });
 document.addEventListener('change',async e=>{ if(!ready||saving) return; if(readOnly&&!e.target.dataset.delivery&&!e.target.dataset.report)return; if(e.target.id==='appearance'){applyTheme(e.target.value);return;}
